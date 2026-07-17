@@ -6,9 +6,10 @@ import remarkGfm from 'remark-gfm';
 import { User, Sparkles } from 'lucide-react';
 import { UIMessage } from 'ai';
 import { cleanMessageText, getMessageText } from '@/lib/metadata-parser';
+import ToolRenderer from './ToolRenderer';
 
 interface MessageItemProps {
-  message: UIMessage;
+  message: any;
   isStreaming: boolean;
 }
 
@@ -19,8 +20,10 @@ export default function MessageItem({ message, isStreaming }: MessageItemProps) 
   // Clean XML metadata from display text
   const cleanedContent = role === 'assistant' ? cleanMessageText(content) : content;
   
-  // Thinking is true if assistant role and cleaned text has no content yet
-  const isThinking = role === 'assistant' && cleanedContent.length === 0;
+  const hasToolInvocations = message.toolInvocations && message.toolInvocations.length > 0;
+
+  // Thinking is true if assistant role, cleaned text has no content yet, and there are no tool calls active
+  const isThinking = role === 'assistant' && cleanedContent.length === 0 && !hasToolInvocations;
 
   return (
     <div className={`message-row ${role} animate-fade-in`}>
@@ -38,18 +41,35 @@ export default function MessageItem({ message, isStreaming }: MessageItemProps) 
             <div className="thinking-dot" />
           </div>
         ) : (
-          <div className="markdown-content">
-            {role === 'assistant' ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {cleanedContent}
-              </ReactMarkdown>
-            ) : (
-              <p style={{ whiteSpace: 'pre-wrap' }}>{cleanedContent}</p>
+          <div className="message-content-wrapper">
+            {cleanedContent.length > 0 && (
+              <div className="markdown-content">
+                {role === 'assistant' ? (
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {cleanedContent}
+                  </ReactMarkdown>
+                ) : (
+                  <p style={{ whiteSpace: 'pre-wrap' }}>{cleanedContent}</p>
+                )}
+                
+                {/* Render streaming cursor at the very end of the text if currently streaming */}
+                {isStreaming && role === 'assistant' && !hasToolInvocations && (
+                  <span className="stream-cursor" />
+                )}
+              </div>
             )}
-            
-            {/* Render streaming cursor at the very end of the text if currently streaming */}
-            {isStreaming && role === 'assistant' && (
-              <span className="stream-cursor" />
+
+            {/* Render tool invocations if present */}
+            {hasToolInvocations && (
+              <div className="tool-invocations-container" style={{ marginTop: cleanedContent.length > 0 ? '0.75rem' : '0' }}>
+                {message.toolInvocations!.map((toolInvocation: any) => (
+                  <ToolRenderer
+                    key={toolInvocation.toolCallId}
+                    toolInvocation={toolInvocation}
+                    isStreaming={isStreaming}
+                  />
+                ))}
+              </div>
             )}
           </div>
         )}
@@ -63,3 +83,4 @@ export default function MessageItem({ message, isStreaming }: MessageItemProps) 
     </div>
   );
 }
+
